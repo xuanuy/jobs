@@ -18,7 +18,9 @@ const HISTORY_FILE = '.aem_job_history.json';
 // daily runs only fetch details for new postings (MCF rate-limits with 429).
 const CHECKED_FILE = '.mcf_checked.json';
 
-// Jobs whose max salary is below this are counted but not listed.
+// Salary floor: jobs whose minimum is at least this are listed in full; jobs
+// whose range only reaches it (min below, max at or above) are listed briefly as
+// negotiable; jobs with no salary shown are kept; the rest are only counted.
 const MIN_SALARY = Number(process.env.MIN_SALARY || 8000);
 // Ignore MCF postings older than this many days.
 const MAX_AGE_DAYS = Number(process.env.MAX_AGE_DAYS || 30);
@@ -313,7 +315,7 @@ async function linkedInDescription(id) {
 // ---------- report ----------
 
 function fmtSalary(j) {
-  if (j.min == null && j.max == null) return 'salary n/a';
+  if (j.min == null && j.max == null) return 'salary not shown';
   const k = v => `${Math.round(v / 100) / 10}k`;
   return j.min === j.max ? `$${k(j.max)}` : `$${k(j.min)}-${k(j.max)}`;
 }
@@ -328,17 +330,28 @@ function fmtMcf(j) {
   ].join('\n');
 }
 
+function salaryTier(j) {
+  if (j.min == null && j.max == null) return 'unknown';
+  const min = j.min ?? j.max;
+  const max = j.max ?? j.min;
+  if (min >= MIN_SALARY) return 'yes';
+  if (max >= MIN_SALARY) return 'negotiable';
+  return 'no';
+}
+
 function buildReport(mcf, linkedin) {
-  const listed = mcf.jobs.filter(j => (j.max ?? 0) >= MIN_SALARY)
-    .sort((a, b) => (b.core - a.core) || (b.max - a.max));
-  const below = mcf.jobs.length - listed.length;
+  const byPay = (a, b) => (b.core - a.core) || ((b.min ?? 0) - (a.min ?? 0)) || ((b.max ?? 0) - (a.max ?? 0));
+  const tiered = mcf.jobs.map(j => ({ ...j, tier: salaryTier(j) }));
+  const listed = tiered.filter(j => j.tier === 'yes' || j.tier === 'unknown').sort(byPay);
+  const negotiable = tiered.filter(j => j.tier === 'negotiable').sort(byPay);
+  const below = tiered.filter(j => j.tier === 'no').length;
   const direct = listed.filter(j => !j.agency);
   const agency = listed.filter(j => j.agency);
 
   let out = `AEM / CMS jobs - Singapore (${new Date().toISOString().slice(0, 10)})\n`;
-  out += `Filter: max salary >= $${MIN_SALARY}, posted in last ${MAX_AGE_DAYS} days, AEM/CMS in job description\n\n`;
+  out += `Filter: salary from $${MIN_SALARY} (or not shown), posted in last ${MAX_AGE_DAYS} days, AEM/CMS in job description\n\n`;
 
-  if (listed.length === 0 && linkedin.jobs.length === 0) {
+  if (listed.length === 0 && negotiable.length === 0 && linkedin.jobs.length === 0) {
     out += 'No new matching jobs today.\n';
   }
   if (direct.length) {
@@ -351,7 +364,11 @@ function buildReport(mcf, linkedin) {
     out += 'Ask the recruiter first: is the client open to S Pass / EP?\n\n';
     out += agency.map(fmtMcf).join('\n\n') + '\n\n';
   }
-  if (below) out += `(${below} more new MCF match(es) below $${MIN_SALARY} not listed)\n\n`;
+  if (negotiable.length) {
+    out += `== MCF - range reaches $${MIN_SALARY}, negotiable (${negotiable.length}) ==\n\n`;
+    out += negotiable.map(j => `• ${j.title} - ${j.company}${j.via ? ` (via ${j.via})` : ''} | ${fmtSalary(j)}\n  ${j.link}`).join('\n\n') + '\n\n';
+  }
+  if (below) out += `(${below} more new MCF match(es) paying under $${MIN_SALARY} not listed)\n\n`;
   if (linkedin.jobs.length) {
     out += `== LinkedIn (${linkedin.jobs.length}) - no salary info ==\n\n`;
     out += linkedin.jobs.map(j => {

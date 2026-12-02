@@ -11,7 +11,8 @@
 ## Scanner design
 - MyCareersFuture public API (`api.mycareersfuture.gov.sg/v2`): `POST /search` matches mostly on title, so it
   searches many generic titles, then fetches `GET /jobs/{uuid}` and keeps jobs whose description mentions
-  AEM / enterprise CMS keywords. Filters: max salary >= `MIN_SALARY` (default 8000), age <= `MAX_AGE_DAYS` (30).
+  AEM / enterprise CMS keywords. Salary vs `MIN_SALARY` (default 8000): min >= floor or no salary shown -> listed;
+  range only reaches the floor -> short "negotiable" list; below -> counted only. Age <= `MAX_AGE_DAYS` (30).
 - Agencies flagged by SSIC 78xxx, name pattern, or `isPostedOnBehalf`.
 - LinkedIn guest search via Playwright + guest description endpoint `/jobs-guest/jobs/api/jobPosting/{id}`.
 - Both APIs rate-limit (HTTP 429): keep concurrency low; `.mcf_checked.json` caches non-matching MCF postings so
