@@ -14,7 +14,8 @@ jobs:
       - name: Find latest AEM jobs file
         id: find_file
         run: |
-          LATEST=$(ls -t aem_jobs_*.md 2>/dev/null | head -1)
+          # Checkout gives every file the same mtime, so pick by date in the name.
+          LATEST=$(ls aem_jobs_*.md 2>/dev/null | sort | tail -1)
           if [ -n "$LATEST" ]; then
             echo "file=$LATEST" >> $GITHUB_OUTPUT
             echo "Found: $LATEST"

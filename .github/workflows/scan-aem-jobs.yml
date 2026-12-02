@@ -24,12 +24,13 @@ jobs:
         run: npm install --save-dev playwright
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps
+        run: npx playwright install --with-deps chromium
 
       - name: Scan AEM jobs
         run: node scripts/scan-aem-jobs.mjs
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MIN_SALARY: '8000'
+          MAX_AGE_DAYS: '30'
 
       - name: Commit and push
         run: |
@@ -39,7 +40,7 @@ jobs:
           FILE="aem_jobs_${DATE}.md"
 
           if [ -f "$FILE" ] || [ -f ".aem_job_history.json" ]; then
-            git add "$FILE" .aem_job_history.json 2>/dev/null
+            git add "$FILE" .aem_job_history.json .mcf_checked.json 2>/dev/null || git add "$FILE" .aem_job_history.json
             git commit -m "Daily AEM Jobs Scan - Singapore (${DATE})" || echo "No changes to commit"
             git push
           else
