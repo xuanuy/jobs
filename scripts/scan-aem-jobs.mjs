@@ -30,12 +30,17 @@ const MCF_API = 'https://api.mycareersfuture.gov.sg/v2';
 // generically, so search wide and filter on the description instead.
 const MCF_QUERIES = [
   'AEM', 'Adobe', 'Sitecore', 'Sitefinity', 'Optimizely', 'Drupal',
-  'digital platform', 'web platform', 'digital experience', 'digital customer',
-  'martech', 'content platform', 'web developer', 'web lead', 'web manager',
-  'java developer', 'senior java', 'technical lead', 'tech lead',
-  'solution architect', 'solutions architect', 'technical architect',
-  'frontend lead', 'full stack lead', 'engineering manager',
+  'CMS developer', 'web developer', 'web engineer', 'web lead',
+  'digital platform', 'web platform', 'digital experience', 'content platform',
+  'java developer', 'senior java', 'java engineer', 'technical lead', 'tech lead',
+  'lead developer', 'lead engineer', 'frontend lead', 'full stack lead',
 ];
+
+// Target roles: hands-on developer up to tech lead. Applied to titles before
+// descriptions are fetched. Architect / PM / marketing roles are out of scope.
+const ROLE_TITLE = /\b(developers?|engineers?|programmers?|tech(nical)? lead|lead|full[- ]?stack|back[- ]?end|front[- ]?end|java|AEM|software|application development)\b/i;
+const EXCLUDED_TITLE = /\b(marketing|sales|account manager|project manager|programme manager|program manager|product manager|product owner|architect|business analyst|recruiter|designer|writer|QA|quality|tester|test engineer|support|intern|internship|graduate|trainee|electrical|mechanical|civil|process engineer|hardware|embedded)\b/i;
+const isTargetRole = title => ROLE_TITLE.test(title || '') && !EXCLUDED_TITLE.test(title || '');
 const MCF_PAGES = 3;
 const MCF_PAGE_SIZE = 20;
 
@@ -180,7 +185,7 @@ async function scanMcf(history) {
   const { found, errors } = await mcfSearchAll();
   const checked = loadChecked();
   const candidates = found.filter(j =>
-    !EXCLUDED_POSTERS.test(j.postedCompany?.name || '') &&
+    !EXCLUDED_POSTERS.test(j.postedCompany?.name || '') && isTargetRole(j.title) &&
     !checked[j.uuid] && !history.has(`mcf:${j.uuid}`));
   console.log(`  ${found.length} recent postings, ${candidates.length} not checked before`);
 
@@ -265,7 +270,7 @@ async function scanLinkedIn(history) {
   } finally {
     await browser.close();
   }
-  const fresh = [...all.values()].filter(j => !history.has(j.key) && !LI_NOISE.test(j.title));
+  const fresh = [...all.values()].filter(j => !history.has(j.key) && !LI_NOISE.test(j.title) && isTargetRole(j.title));
   const jobs = [];
   const processed = [];
   let unchecked = 0;
@@ -349,7 +354,7 @@ function buildReport(mcf, linkedin) {
   const agency = listed.filter(j => j.agency);
 
   let out = `AEM / CMS jobs - Singapore (${new Date().toISOString().slice(0, 10)})\n`;
-  out += `Filter: salary from $${MIN_SALARY} (or not shown), posted in last ${MAX_AGE_DAYS} days, AEM/CMS in job description\n\n`;
+  out += `Filter: developer / tech lead roles, salary from $${MIN_SALARY} (or not shown), posted in last ${MAX_AGE_DAYS} days, AEM/CMS in job description\n\n`;
 
   if (listed.length === 0 && negotiable.length === 0 && linkedin.jobs.length === 0) {
     out += 'No new matching jobs today.\n';
